@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
-import { fetchPokedexData, preloadAllData, resetPokeapiCache } from "../../src/data/pokeapi.js";
+import { fetchPokedexData, fetchStatusData, preloadAllData, resetPokeapiCache } from "../../src/data/pokeapi.js";
 import { saveToDB } from "../../src/utils/storage-db.js";
 
 describe("preloadAllData tab-aware caching", () => {
@@ -175,5 +175,40 @@ describe("preloadAllData tab-aware caching", () => {
 
         const loadedJson = fetchedUrls.filter((url) => url.endsWith(".json"));
         expect(loadedJson).toContain("/data/pokedex-data.json");
+    });
+
+    it("should fallback to IndexedDB when fetch returns 503 offline response", async () => {
+        const cachedPokemon = [{ id: 25, nameKo: "피카츄", nameEn: "pikachu" }];
+        const cachedCustom = [{ id: 9999, nameKo: "커스텀몬", nameEn: "custom" }];
+        await saveToDB("pokedex_data", cachedPokemon);
+        await saveToDB("custom_pokedex_data", cachedCustom);
+
+        globalThis.fetch = mock(() =>
+            Promise.resolve(new Response("Offline", { status: 503, statusText: "Service Unavailable" })),
+        ) as any;
+
+        const result = await fetchPokedexData();
+        expect(result).toHaveLength(2);
+        expect(result.find((p) => p.id === 25)?.nameKo).toBe("피카츄");
+        expect(result.find((p) => p.id === 9999)?.nameKo).toBe("커스텀몬");
+    });
+
+    it("should cache and fallback statuses-data via IndexedDB when offline", async () => {
+        globalThis.fetch = mock((url: string | URL | Request) => {
+            const urlStr = url.toString();
+            if (urlStr.includes("statuses-data.json")) {
+                return Promise.resolve(new Response(JSON.stringify({ burn: { nameKo: "화상" } }), { status: 200 }));
+            }
+            return Promise.resolve(new Response("[]", { status: 200 }));
+        }) as any;
+
+        const onlineStatuses = await fetchStatusData();
+        expect(onlineStatuses.burn?.nameKo).toBe("화상");
+
+        resetPokeapiCache();
+        globalThis.fetch = mock(() => Promise.reject(new Error("Offline"))) as any;
+
+        const offlineStatuses = await fetchStatusData();
+        expect(offlineStatuses.burn?.nameKo).toBe("화상");
     });
 });

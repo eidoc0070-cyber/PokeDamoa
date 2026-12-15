@@ -39,39 +39,58 @@ window.addEventListener("appinstalled", () => {
     console.log("PWA가 성공적으로 설치되었습니다.");
 });
 
-// 서비스 워커 등록 (PWA 및 오프라인 지원)
+// 서비스 워커 등록 (프로덕션 전용 - 개발 환경 HMR 및 모듈 캐시 간섭 방지)
 if ("serviceWorker" in navigator) {
-    window.addEventListener("load", async () => {
-        try {
-            const registration = await navigator.serviceWorker.register("/sw.js");
-            console.log("Service Worker 등록 성공:", registration.scope);
-
-            // 업데이트 확인 로직
-            registration.addEventListener("updatefound", () => {
-                const newWorker = registration.installing;
-                if (!newWorker) return;
-
-                newWorker.addEventListener("statechange", () => {
-                    if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
-                        // 새로운 버전이 설치됨 (기존에 컨트롤러가 있었던 경우에만 알림)
-                        if (confirm("새로운 버전이 준비되었습니다. 지금 업데이트하시겠습니까?")) {
-                            newWorker.postMessage({ type: "SKIP_WAITING" });
-                            window.location.reload();
-                        }
-                    }
-                });
+    if (import.meta.env.PROD) {
+        window.addEventListener("load", async () => {
+            let refreshing = false;
+            navigator.serviceWorker.addEventListener("controllerchange", () => {
+                if (!refreshing) {
+                    refreshing = true;
+                    window.location.reload();
+                }
             });
-        } catch (err) {
-            console.error("Service Worker 등록 실패:", err);
-        }
-    });
 
-    // 컨트롤러 변경 감지 (새 서비스 워커가 제어권을 가졌을 때 새로고침)
-    let refreshing = false;
-    navigator.serviceWorker.addEventListener("controllerchange", () => {
-        if (!refreshing) {
-            refreshing = true;
-            window.location.reload();
-        }
-    });
+            const promptedWorkers = new WeakSet<ServiceWorker>();
+            const promptUpdate = (worker: ServiceWorker) => {
+                if (promptedWorkers.has(worker)) return;
+                promptedWorkers.add(worker);
+                if (confirm("새로운 버전이 준비되었습니다. 지금 업데이트하시겠습니까?")) {
+                    worker.postMessage({ type: "SKIP_WAITING" });
+                }
+            };
+
+            try {
+                const registration = await navigator.serviceWorker.register("/sw.js", {
+                    updateViaCache: "none",
+                });
+                console.log("Service Worker 등록 성공:", registration.scope);
+
+                // 이미 대기 중인 새 버전이 있으면 즉시 안내
+                if (registration.waiting && navigator.serviceWorker.controller) {
+                    promptUpdate(registration.waiting);
+                }
+
+                // 새 버전 다운로드 감지
+                registration.addEventListener("updatefound", () => {
+                    const newWorker = registration.installing;
+                    if (!newWorker) return;
+
+                    newWorker.addEventListener("statechange", () => {
+                        if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
+                            promptUpdate(newWorker);
+                        }
+                    });
+                });
+            } catch (err) {
+                console.error("Service Worker 등록 실패:", err);
+            }
+        });
+    } else {
+        navigator.serviceWorker.getRegistrations().then((registrations) => {
+            for (const registration of registrations) {
+                registration.unregister();
+            }
+        });
+    }
 }

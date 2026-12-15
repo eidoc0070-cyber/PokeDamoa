@@ -38,7 +38,9 @@ describe("오프라인 동기화(Offline Sync) 통합 테스트", () => {
 
     test("preloadAllData가 모든 JSON 데이터를 fetch하고 IndexedDB에 저장하는가", async () => {
         const progressLogs: string[] = [];
-        const onProgress = (_curr: number, _total: number, msg: string) => {
+        const progressPercents: number[] = [];
+        const onProgress = (curr: number, total: number, msg: string) => {
+            progressPercents.push(Math.round((curr / total) * 100));
             progressLogs.push(msg);
         };
 
@@ -51,17 +53,24 @@ describe("오프라인 동기화(Offline Sync) 통합 테스트", () => {
         expect(fetchedUrls).toContain("/data/abilities-data.json");
         expect(fetchedUrls).toContain("/data/items-data.json");
         expect(fetchedUrls).toContain("/data/statuses-data.json");
+        expect(fetchedUrls).not.toContain("/og-image.jpg");
 
         // 2. IndexedDB(Mock)에 데이터가 저장되었는지 확인
         expect(mockDb).toHaveProperty("pokedex_data");
         expect(mockDb).toHaveProperty("moves_data");
         expect(mockDb).toHaveProperty("abilities_data");
         expect(mockDb).toHaveProperty("items_data");
+        expect(mockDb).toHaveProperty("statuses_data");
 
-        // 3. 콜백이 정상적으로 호출되었는지 확인
+        // 3. 콜백이 단조 증가 진행률로 정상 호출되었는지 확인
         expect(progressLogs.length).toBeGreaterThan(0);
         expect(progressLogs).toContain("도감 데이터 저장 중...");
         expect(progressLogs).toContain("동기화 완료!");
+        expect(progressPercents[0]).toBe(0);
+        expect(progressPercents[progressPercents.length - 1]).toBe(100);
+        for (let i = 1; i < progressPercents.length; i++) {
+            expect(progressPercents[i]).toBeGreaterThanOrEqual(progressPercents[i - 1]!);
+        }
     });
 
     test("이미지 프리페치(Prefetch)가 정상적으로 호출되는가", async () => {

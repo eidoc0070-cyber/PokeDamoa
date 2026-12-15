@@ -74,7 +74,7 @@ export function renderSettings(container: HTMLElement) {
         <div style="background: rgba(var(--primary-rgb), 0.05); padding: 15px; border-radius: 10px; margin-bottom: 15px; border: 1px solid rgba(var(--primary-rgb), 0.1);">
             <p style="margin: 0 0 10px 0; font-size: 0.9rem; font-weight: bold;">🚀 100% 오프라인 모드 준비</p>
             <p style="margin: 0 0 15px 0; font-size: 0.8rem; color: #666; line-height: 1.4;">
-                모든 포켓몬 데이터와 이미지를 기기에 저장합니다. 완료 후에는 인터넷 없이도 모든 기능을 사용할 수 있습니다. (약 5~10MB)
+                모든 포켓몬 데이터와 이미지를 기기에 저장합니다. 완료 후에는 인터넷 없이도 모든 기능을 사용할 수 있습니다. (활성 탭 기준 최대 약 15~20MB)
             </p>
             <button id="btn-offline-sync" class="btn btn-primary" style="width: 100%; padding: 12px; font-size: 1rem;">
                 모든 데이터 오프라인 저장 시작
@@ -193,7 +193,20 @@ export function renderSettings(container: HTMLElement) {
                 },
                 currentTabs, // ← 탭 상태를 넘겨 불필요한 데이터는 건너뜀
             );
-            alert("데이터가 성공적으로 저장되었습니다. 이제 오프라인에서도 모든 기능을 사용할 수 있습니다!");
+
+            const hasSwSupport = "serviceWorker" in navigator;
+            const isSwControlling = hasSwSupport && !!navigator.serviceWorker.controller;
+            if (!hasSwSupport) {
+                alert(
+                    "데이터(JSON)는 저장되었으나, 현재 브라우저는 서비스 워커를 지원하지 않아 완전한 오프라인 실행이 제한될 수 있습니다.",
+                );
+            } else if (!isSwControlling) {
+                alert(
+                    "데이터(JSON)는 저장되었으나 서비스 워커가 아직 활성화되지 않아 일부 앱 파일·이미지 오프라인 캐싱이 적용되지 않았을 수 있습니다. 새로고침 후 다시 시도해 주세요.",
+                );
+            } else {
+                alert("데이터가 성공적으로 저장되었습니다. 이제 오프라인에서도 모든 기능을 사용할 수 있습니다!");
+            }
         } catch (err) {
             console.error("동기화 실패:", err);
             alert("데이터 저장 중 오류가 발생했습니다. 네트워크 연결을 확인해 주세요.");
@@ -264,8 +277,13 @@ export function renderSettings(container: HTMLElement) {
         if (text) {
             try {
                 const config = JSON.parse(text);
-                // 전체 저장 함수 호출 (외부 링크 포함)
-                saveSettings(config);
+                const prevState = globalStore.getState();
+                // 전체 저장 함수 호출 (기존 방문 횟수 및 PWA 배너 해제 상태 보존)
+                saveSettings({
+                    ...config,
+                    visitCount: config.visitCount ?? prevState.visitCount,
+                    pwaGuideDismissed: config.pwaGuideDismissed ?? prevState.pwaGuideDismissed,
+                });
 
                 // 전역 스토어 업데이트
                 globalStore.setState({

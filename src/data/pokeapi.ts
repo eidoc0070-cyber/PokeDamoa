@@ -51,6 +51,7 @@ export interface AbilityData {
     searchKey: string;
     effect: string;
     flavorText?: string;
+    effectTags?: any[];
 }
 
 export interface ItemData {
@@ -61,6 +62,7 @@ export interface ItemData {
     effect: string;
     flavorText?: string;
     category: number;
+    effectTags?: any[];
 }
 
 let cachedData: PokemonData[] | null = null;
@@ -97,6 +99,16 @@ async function checkVersion(): Promise<boolean> {
     }
 }
 
+async function readFallbackFromDB<T>(key: string, defaultValue: T): Promise<T> {
+    try {
+        const fallbackData = await getFromDB<T>(key);
+        if (fallbackData !== null && fallbackData !== undefined) {
+            return fallbackData;
+        }
+    } catch {}
+    return defaultValue;
+}
+
 async function smartFetch<T>(key: string, url: string, isVersionMatch: boolean): Promise<T[]> {
     if (isVersionMatch) {
         try {
@@ -109,7 +121,10 @@ async function smartFetch<T>(key: string, url: string, isVersionMatch: boolean):
 
     try {
         const response = await fetch(url);
-        if (!response.ok) return [];
+        if (!response.ok) {
+            const fallbackData = await readFallbackFromDB<T[]>(key, []);
+            return Array.isArray(fallbackData) ? fallbackData : [];
+        }
         const data = await response.json();
         try {
             await saveToDB(key, data);
@@ -120,21 +135,26 @@ async function smartFetch<T>(key: string, url: string, isVersionMatch: boolean):
     } catch (e) {
         console.error(`[smartFetch] 네트워크 요청 실패 (${url}):`, e);
         // IndexedDB 캐시라도 남아있다면 네트워크 실패 시 마지막 보루로 반환
-        try {
-            const fallbackData = await getFromDB<T[]>(key);
-            if (fallbackData && Array.isArray(fallbackData)) return fallbackData;
-        } catch {}
-        return [];
+        const fallbackData = await readFallbackFromDB<T[]>(key, []);
+        return Array.isArray(fallbackData) ? fallbackData : [];
     }
 }
 
-async function fetchCustomData<T>(url: string): Promise<T[]> {
+async function fetchCustomData<T>(key: string, url: string): Promise<T[]> {
     try {
         const response = await fetch(url);
-        if (!response.ok) return [];
-        return await response.json();
+        if (!response.ok) {
+            const fallbackData = await readFallbackFromDB<T[]>(key, []);
+            return Array.isArray(fallbackData) ? fallbackData : [];
+        }
+        const data = await response.json();
+        try {
+            await saveToDB(key, data);
+        } catch {}
+        return data;
     } catch {
-        return [];
+        const fallbackData = await readFallbackFromDB<T[]>(key, []);
+        return Array.isArray(fallbackData) ? fallbackData : [];
     }
 }
 
@@ -156,7 +176,7 @@ export async function fetchPokedexData(): Promise<PokemonData[]> {
     try {
         const isMatch = await getIsVersionMatch();
         const baseData = await smartFetch<PokemonData>("pokedex_data", "/data/pokedex-data.json", isMatch);
-        const customData = await fetchCustomData<PokemonData>("/data/custom-pokedex.json");
+        const customData = await fetchCustomData<PokemonData>("custom_pokedex_data", "/data/custom-pokedex.json");
 
         // 커스텀 데이터가 우선순위를 가짐 (ID 충돌 시 커스텀 데이터로 덮어쓰기)
         const combined = [...baseData];
@@ -185,7 +205,7 @@ export async function fetchMovesData(): Promise<MoveData[]> {
     try {
         const isMatch = await getIsVersionMatch();
         const baseData = await smartFetch<MoveData>("moves_data", "/data/moves-data.json", isMatch);
-        const customData = await fetchCustomData<MoveData>("/data/custom-moves.json");
+        const customData = await fetchCustomData<MoveData>("custom_moves_data", "/data/custom-moves.json");
 
         const combined = [...baseData];
         customData.forEach((custom) => {
@@ -213,7 +233,7 @@ export async function fetchAbilitiesData(): Promise<AbilityData[]> {
     try {
         const isMatch = await getIsVersionMatch();
         const baseData = await smartFetch<AbilityData>("abilities_data", "/data/abilities-data.json", isMatch);
-        const customData = await fetchCustomData<AbilityData>("/data/custom-abilities.json");
+        const customData = await fetchCustomData<AbilityData>("custom_abilities_data", "/data/custom-abilities.json");
 
         const combined = [...baseData];
         customData.forEach((custom) => {
@@ -241,7 +261,7 @@ export async function fetchItemsData(): Promise<ItemData[]> {
     try {
         const isMatch = await getIsVersionMatch();
         const baseData = await smartFetch<ItemData>("items_data", "/data/items-data.json", isMatch);
-        const customData = await fetchCustomData<ItemData>("/data/custom-items.json");
+        const customData = await fetchCustomData<ItemData>("custom_items_data", "/data/custom-items.json");
 
         const combined = [...baseData];
         customData.forEach((custom) => {
@@ -268,11 +288,17 @@ export async function fetchStatusData(): Promise<any> {
     if (cachedStatusData) return cachedStatusData;
     try {
         const response = await fetch("/data/statuses-data.json");
-        if (!response.ok) return {};
+        if (!response.ok) {
+            cachedStatusData = await readFallbackFromDB("statuses_data", {});
+            return cachedStatusData;
+        }
         cachedStatusData = await response.json();
+        try {
+            await saveToDB("statuses_data", cachedStatusData);
+        } catch {}
         return cachedStatusData;
     } catch {
-        return {};
+        return await readFallbackFromDB("statuses_data", {});
     }
 }
 
@@ -356,11 +382,21 @@ export async function preloadAllData(
         console.info(`[오프라인 저장] 비활성 탭 전용 데이터 건너뜀: ${skipped.join(", ")}`);
     }
 
-    const total = tasks.length + 1; // +1: 핵심 리소스 캐싱
+    const PROGRESS_SCALE = 100;
+    const needsImages =
+        (needsPokeSprites && neededKeys.has("pokedex")) || (needsItemSprites && neededKeys.has("items"));
+    const dataPhaseWeight = needsImages ? 30 : PROGRESS_SCALE;
+    const totalBaseSteps = tasks.length + 1; // +1: 핵심 리소스 캐싱
     let step = 0;
 
-    // ① 핵심 리소스 캐싱 (Service Worker가 가로채서 캐시함)
-    if (onProgress) onProgress(step, total, "앱 핵심 파일 캐싱 중...");
+    const reportProgress = (percent: number, msg: string) => {
+        if (onProgress) {
+            onProgress(Math.min(PROGRESS_SCALE, Math.max(0, percent)), PROGRESS_SCALE, msg);
+        }
+    };
+
+    // ① 핵심 리소스 캐싱 (Service Worker가 가로채서 SHELL_CACHE에 적재)
+    reportProgress(0, "앱 핵심 파일 캐싱 중...");
     const scripts = Array.from(document.scripts)
         .map((s) => s.src)
         .filter((src) => src?.startsWith(window.location.origin));
@@ -372,10 +408,11 @@ export async function preloadAllData(
         "/index.html",
         "/manifest.json",
         "/icons/favicon.ico",
+        "/icons/favicon-16x16.png",
+        "/icons/favicon-32x32.png",
         "/icons/icon-192x192.png",
         "/icons/icon-512x512.png",
         "/apple-touch-icon.png",
-        "/og-image.jpg",
         ...scripts,
         ...links,
     ];
@@ -384,31 +421,36 @@ export async function preloadAllData(
 
     // ② 데이터 파일 저장
     for (const task of tasks) {
-        if (onProgress) onProgress(step, total, `${task.name} 저장 중...`);
+        reportProgress(Math.round((step / totalBaseSteps) * dataPhaseWeight), `${task.name} 저장 중...`);
         await task.fn();
         step++;
     }
 
-    if (onProgress) onProgress(total, total, "데이터 저장 완료! 이미지 캐싱 중...");
-
     // ③ 이미지 프리페치 (필요한 탭이 활성화된 경우만)
-    const imageUrls: string[] = [];
-    if (needsPokeSprites && neededKeys.has("pokedex")) {
-        const pokedex = await fetchPokedexData();
-        imageUrls.push(...pokedex.map((p) => `/sprites/pokemon/${p.id}.webp`));
-    }
-    if (needsItemSprites && neededKeys.has("items")) {
-        const items = await fetchItemsData();
-        imageUrls.push(...items.map((i) => `/sprites/items/${i.nameEn}.webp`));
+    if (needsImages) {
+        reportProgress(dataPhaseWeight, "데이터 저장 완료! 이미지 캐싱 중...");
+        const imageUrls: string[] = [];
+        if (needsPokeSprites && neededKeys.has("pokedex")) {
+            const pokedex = await fetchPokedexData();
+            imageUrls.push(...pokedex.map((p) => `/sprites/pokemon/${p.id}.webp`));
+        }
+        if (needsItemSprites && neededKeys.has("items")) {
+            const items = await fetchItemsData();
+            imageUrls.push(...items.map((i) => `/sprites/items/${i.nameEn}.webp`));
+        }
+
+        const imgTotal = imageUrls.length;
+        const CHUNK_SIZE = 50;
+        const totalChunks = Math.ceil(imgTotal / CHUNK_SIZE);
+        for (let i = 0; i < imgTotal; i += CHUNK_SIZE) {
+            const chunk = imageUrls.slice(i, i + CHUNK_SIZE);
+            const chunkIndex = Math.floor(i / CHUNK_SIZE);
+            const percent =
+                dataPhaseWeight + Math.round((chunkIndex / totalChunks) * (PROGRESS_SCALE - dataPhaseWeight));
+            reportProgress(percent, `이미지 캐싱 중... (${i}/${imgTotal})`);
+            await Promise.all(chunk.map((url) => fetch(url).catch(() => {})));
+        }
     }
 
-    const imgTotal = imageUrls.length;
-    const CHUNK_SIZE = 50;
-    for (let i = 0; i < imgTotal; i += CHUNK_SIZE) {
-        const chunk = imageUrls.slice(i, i + CHUNK_SIZE);
-        if (onProgress) onProgress(total, total, `이미지 캐싱 중... (${i}/${imgTotal})`);
-        await Promise.all(chunk.map((url) => fetch(url, { mode: "no-cors", cache: "force-cache" }).catch(() => {})));
-    }
-
-    if (onProgress) onProgress(total, total, "동기화 완료!");
+    reportProgress(PROGRESS_SCALE, "동기화 완료!");
 }
