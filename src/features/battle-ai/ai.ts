@@ -1,6 +1,6 @@
-import { TYPE_MATCHUPS } from "../../data/constants.js";
-import { calculateTypeMultiplier } from "../../utils/pokemon-math.js";
+import { calculateStabMultiplier, calculateTypeMultiplier } from "../../utils/pokemon-math.js";
 import type { AILevel, BattleAction, BattleSide } from "./types.js";
+import { BATTLE_AI_TYPE_MATCHUPS } from "./types.js";
 
 /**
  * 입문 AI: 가장 강한 데미지를 주는 기술을 선택합니다.
@@ -25,9 +25,9 @@ export function decideBeginnerAction(side: BattleSide, opponentSide: BattleSide)
         if (!move || !opponentPoke || (move.power || 0) <= 0) return;
 
         // 단순화된 데미지 계산 (자속, 상성만 고려)
-        const typeMult = calculateTypeMultiplier(move.type, opponentPoke.data.types, TYPE_MATCHUPS as any);
-        const isStab = activePoke.data.types.includes(move.type as any);
-        const estimatedDmg = (move.power || 0) * typeMult * (isStab ? 1.5 : 1.0);
+        const typeMult = calculateTypeMultiplier(move.type, opponentPoke.data.types, BATTLE_AI_TYPE_MATCHUPS as any);
+        const stab = calculateStabMultiplier(move.type, activePoke.data.types);
+        const estimatedDmg = (move.power || 0) * typeMult * stab;
 
         if (estimatedDmg > maxDamage) {
             maxDamage = estimatedDmg;

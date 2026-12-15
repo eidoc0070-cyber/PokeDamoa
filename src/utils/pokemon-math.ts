@@ -137,6 +137,17 @@ export function calculateCatchChance(
 }
 
 /**
+ * 자속 보정(STAB) 배율 계산
+ */
+export function calculateStabMultiplier(
+    moveType: string,
+    attackerTypes: readonly string[],
+    _options?: { teraType?: string | null },
+): number {
+    return attackerTypes.includes(moveType) ? 1.5 : 1.0;
+}
+
+/**
  * 타입 상성 계산
  * @param attackerType 공격 기술 타입
  * @param defenderTypes 방어자 타입 배열

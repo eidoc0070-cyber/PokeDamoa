@@ -195,12 +195,19 @@ export const TYPE_MATCHUPS: Record<PokemonType, Record<PokemonType, number>> = {
 };
 
 /**
+ * 세대 값을 숫자 세대 ID로 정규화합니다. ("champions" -> 9)
+ */
+export function normalizeGeneration(gen: number | "champions"): number {
+    return gen === "champions" ? 9 : gen;
+}
+
+/**
  * 세대에 따른 상성 테이블을 반환합니다.
  */
 export function getTypeMatchupsForGen(gen: number | "champions"): Record<PokemonType, Record<PokemonType, number>> {
     // 깊은 복사
     const matchups: Record<PokemonType, Record<PokemonType, number>> = JSON.parse(JSON.stringify(TYPE_MATCHUPS));
-    const g = gen === "champions" ? 9 : gen;
+    const g = normalizeGeneration(gen);
 
     // 6세대 미만: 페어리 타입 관련 상성 제거 및 수정
     if (g < 6) {
@@ -247,7 +254,7 @@ export function getTypeMatchupsForGen(gen: number | "champions"): Record<Pokemon
  * 세대에 존재하는 타입 목록만 반환합니다.
  */
 export function getTypesForGenList(gen: number | "champions"): PokemonType[] {
-    const g = gen === "champions" ? 9 : gen;
+    const g = normalizeGeneration(gen);
     if (g < 2) {
         return POKEMON_TYPES.filter((t) => !["dark", "steel", "fairy"].includes(t));
     }

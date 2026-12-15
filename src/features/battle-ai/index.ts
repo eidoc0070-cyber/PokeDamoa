@@ -1,22 +1,66 @@
 import { NATURES } from "../../data/constants.js";
-import type { MoveData } from "../../data/pokeapi.js";
-import { fetchMovesData, fetchPokedexData, fetchStatusData } from "../../data/pokeapi.js";
+import type { AbilityData, ItemData, MoveData } from "../../data/pokeapi.js";
+import {
+    fetchAbilitiesData,
+    fetchItemsData,
+    fetchMovesData,
+    fetchPokedexData,
+    fetchStatusData,
+} from "../../data/pokeapi.js";
 import { loadParties } from "../../state/storage.js";
 import { calculateStat } from "../../utils/pokemon-math.js";
 import { openPartySelectorModal } from "../party-builder/sub-components/PartySelectorModal.js";
 import type { Party, PokemonSlot } from "../party-builder/types.js";
 import { getAiAction } from "./ai.js";
+import { sanitizeEffectTags } from "./effects.js";
 import { executeEffects, executeTurn } from "./engine.js";
-import type { AILevel, BattleAction, BattlePokemon, BattleState } from "./types.js";
+import type { AILevel, BattleAction, BattlePokemon, BattleState, EffectTag } from "./types.js";
+
+/**
+ * 포켓몬의 특성 및 도구 ID로부터 유효한 EffectTag 목록을 조합합니다.
+ * 중복 ID를 제거하고, 누락된 데이터나 잘못된 태그는 안전하게 무시합니다.
+ */
+export function buildPokemonEffectTags(
+    abilityId: number | null | undefined,
+    itemId: number | null | undefined,
+    abilitiesData: AbilityData[],
+    itemsData: ItemData[],
+): EffectTag[] {
+    const combined: EffectTag[] = [];
+    const seenIds = new Set<string>();
+
+    const appendTags = (rawTags: unknown[] | undefined, sourceType: "ability" | "item") => {
+        if (!Array.isArray(rawTags)) return;
+        for (const tag of sanitizeEffectTags(rawTags)) {
+            if (seenIds.has(tag.id)) continue;
+            seenIds.add(tag.id);
+            combined.push({ ...tag, sourceType: tag.sourceType || sourceType });
+        }
+    };
+
+    if (abilityId !== null && abilityId !== undefined) {
+        const ability = abilitiesData.find((a) => a.id === abilityId);
+        appendTags(ability?.effectTags, "ability");
+    }
+
+    if (itemId !== null && itemId !== undefined) {
+        const item = itemsData.find((i) => i.id === itemId);
+        appendTags(item?.effectTags, "item");
+    }
+
+    return combined;
+}
 
 export async function renderBattleAi(container: HTMLElement): Promise<() => void> {
     container.innerHTML = `<div style="text-align:center; padding: 40px;"><p>배틀 시뮬레이터 로드 중...</p></div>`;
 
     try {
-        const [fullPokes, fullMoves, statusData] = await Promise.all([
+        const [fullPokes, fullMoves, statusData, fullAbilities, fullItems] = await Promise.all([
             fetchPokedexData(),
             fetchMovesData(),
             fetchStatusData(),
+            fetchAbilitiesData(),
+            fetchItemsData(),
         ]);
 
         if (fullPokes.length === 0 || fullMoves.length === 0) {
@@ -64,7 +108,11 @@ export async function renderBattleAi(container: HTMLElement): Promise<() => void
                 ranks: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, accuracy: 0, evasion: 0 },
                 moves,
                 isFainted: false,
-                effectTags: [],
+                effectTags: buildPokemonEffectTags(slot.abilityId, slot.itemId, fullAbilities, fullItems),
+                volatileStatuses: {},
+                effectUsage: {},
+                statusState: null,
+                lastMoveId: null,
                 abilityId: slot.abilityId ?? null,
                 itemId: slot.itemId ?? null,
             };
@@ -193,9 +241,17 @@ export async function renderBattleAi(container: HTMLElement): Promise<() => void
                             return initBattlePoke(slot);
                         });
                         battleState = {
-                            player: { name: "플레이어", team: playerTeam, activeIdx: 0 },
-                            opponent: { name: "샌드백 AI", team: opponentBattleTeam, activeIdx: 0 },
+                            player: { name: "플레이어", team: playerTeam, activeIdx: 0, hazards: {}, screens: {} },
+                            opponent: {
+                                name: "샌드백 AI",
+                                team: opponentBattleTeam,
+                                activeIdx: 0,
+                                hazards: {},
+                                screens: {},
+                            },
                             turn: 1,
+                            weatherState: null,
+                            fieldState: null,
                             logs: [{ type: "info", message: "배틀이 시작되었습니다!" }],
                             isFinished: false,
                             statusData,

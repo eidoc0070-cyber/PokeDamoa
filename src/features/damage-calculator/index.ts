@@ -1,13 +1,20 @@
 import { renderAccordion } from "../../components/Accordion.js"; // 모듈화된 아코디언 적용
 import { createAutocomplete } from "../../components/SearchAutocomplete.js";
 import type { PokemonType, StatKey } from "../../data/constants.js";
-import { getTypeMatchupsForGen, NATURES, TYPE_COLORS, TYPE_NAMES_KO } from "../../data/constants.js";
+import {
+    getTypeMatchupsForGen,
+    NATURES,
+    normalizeGeneration,
+    TYPE_COLORS,
+    TYPE_NAMES_KO,
+} from "../../data/constants.js";
 import type { MoveData, PokemonData } from "../../data/pokeapi.js";
 import { fetchMovesData, fetchPokedexData } from "../../data/pokeapi.js";
 import { globalStore } from "../../state/store.js";
 import {
     calculateBaseDamage,
     calculateDamageRolls,
+    calculateStabMultiplier,
     calculateStat,
     calculateTypeMultiplier,
     getMoveItemStyle,
@@ -61,14 +68,14 @@ export async function renderDamageCalculator(container: HTMLElement): Promise<()
 
         const getSortedMoves = (poke: PokemonData | null) => {
             const currentGen = globalStore.getState().generation;
-            const targetGen = currentGen === "champions" ? 9 : (currentGen as number);
+            const targetGen = normalizeGeneration(currentGen);
             return getSortedMovesForPoke(fullMoves, poke, targetGen, (m) => m.power > 0);
         };
 
         const updateAtkStats = () => {
             if (!atkPoke) return;
             const currentGen = globalStore.getState().generation;
-            const targetGen = currentGen === "champions" ? 9 : (currentGen as number);
+            const targetGen = normalizeGeneration(currentGen);
             const stats = getStatsForGen(atkPoke, targetGen);
             const nature = NATURES.find((n) => n.id === atkNatureId);
 
@@ -85,7 +92,7 @@ export async function renderDamageCalculator(container: HTMLElement): Promise<()
         const updateDefStats = () => {
             if (!defPoke) return;
             const currentGen = globalStore.getState().generation;
-            const targetGen = currentGen === "champions" ? 9 : (currentGen as number);
+            const targetGen = normalizeGeneration(currentGen);
             const stats = getStatsForGen(defPoke, targetGen);
             const nature = NATURES.find((n) => n.id === defNatureId);
 
@@ -102,11 +109,11 @@ export async function renderDamageCalculator(container: HTMLElement): Promise<()
 
         const updateModifiers = () => {
             const currentGen = globalStore.getState().generation;
-            const targetGen = currentGen === "champions" ? 9 : (currentGen as number);
+            const targetGen = normalizeGeneration(currentGen);
 
             if (selectedMove && atkPoke) {
                 const types = getTypesForGen(atkPoke, targetGen);
-                stabMod = types.includes(selectedMove.type as any) ? 1.5 : 1.0;
+                stabMod = calculateStabMultiplier(selectedMove.type, types);
             } else {
                 stabMod = 1.0;
             }
@@ -219,7 +226,7 @@ export async function renderDamageCalculator(container: HTMLElement): Promise<()
 
         const attachEvents = () => {
             const currentGen = globalStore.getState().generation;
-            const targetGen = currentGen === "champions" ? 9 : (currentGen as number);
+            const targetGen = normalizeGeneration(currentGen);
 
             // 아코디언 상태 동기화 이벤트
             container.querySelector(".accordion-header")?.parentElement?.addEventListener("click", (e) => {
@@ -283,7 +290,7 @@ export async function renderDamageCalculator(container: HTMLElement): Promise<()
                     updateAtkStats();
                     if (moveAutocomplete) {
                         const currentGen = globalStore.getState().generation;
-                        const targetGen = currentGen === "champions" ? 9 : (currentGen as number);
+                        const targetGen = normalizeGeneration(currentGen);
                         moveAutocomplete.setData(getSortedMoves(p));
                         moveAutocomplete.setOptions({
                             getItemStyle: (m: MoveData) => getMoveItemStyle(m, atkPoke, targetGen),
@@ -346,7 +353,7 @@ export async function renderDamageCalculator(container: HTMLElement): Promise<()
             updateDefStats();
             if (moveAutocomplete) {
                 const currentGen = globalStore.getState().generation;
-                const targetGen = currentGen === "champions" ? 9 : (currentGen as number);
+                const targetGen = normalizeGeneration(currentGen);
                 moveAutocomplete.setData(getSortedMoves(atkPoke));
                 moveAutocomplete.setOptions({
                     getItemStyle: (m: MoveData) => getMoveItemStyle(m, atkPoke, targetGen),

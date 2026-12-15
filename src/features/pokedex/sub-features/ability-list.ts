@@ -1,6 +1,7 @@
 import type { AbilityData } from "../../../data/pokeapi.js";
 import { fetchAbilitiesData } from "../../../data/pokeapi.js";
 import { hangulIncludes } from "../../../utils/hangul.js";
+import { getPokemonWikiUrl } from "../../../utils/pokemon-wiki.js";
 
 export async function renderAbilityList(container: HTMLElement): Promise<() => void> {
     container.innerHTML = `<div style="padding:40px; text-align:center;">특성 데이터를 불러오는 중입니다...</div>`;
@@ -26,11 +27,16 @@ export async function renderAbilityList(container: HTMLElement): Promise<() => v
         const searchInput = container.querySelector("#ability-search") as HTMLInputElement;
         const btnLoadMore = container.querySelector("#btn-load-more") as HTMLButtonElement;
 
-        const createItemHTML = (a: AbilityData) => `
+        const createItemHTML = (a: AbilityData) => {
+            const wikiUrl = getPokemonWikiUrl("ability", a.nameKo, a.nameEn);
+            return `
             <div class="ability-item" style="background: var(--card-bg, #fff); border-radius: 8px; padding: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; gap: 8px;">
                     <span style="font-weight: bold; font-size: 1.1rem; color: var(--primary-color);">${a.nameKo}</span>
-                    <span style="font-size: 0.8rem; color: #888;">${a.nameEn.toUpperCase()}</span>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span style="font-size: 0.8rem; color: #888;">${a.nameEn.toUpperCase()}</span>
+                        ${wikiUrl ? `<a href="${wikiUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block; padding:4px 10px; background:#00a495; color:#fff; text-decoration:none; border-radius:6px; font-size:0.75rem; font-weight:bold;">포켓몬 위키</a>` : ""}
+                    </div>
                 </div>
                 <div style="font-size: 0.85rem; color: #333; line-height: 1.5; background: rgba(var(--primary-rgb), 0.05); padding: 10px; border-radius: 6px;">
                     ${a.flavorText || a.effect || "상세 설명이 없습니다."}
@@ -47,6 +53,7 @@ export async function renderAbilityList(container: HTMLElement): Promise<() => v
                 }
             </div>
         `;
+        };
 
         const updateList = () => {
             filteredData = fullData.filter((a) => !searchTerm || hangulIncludes(a.searchKey, searchTerm));

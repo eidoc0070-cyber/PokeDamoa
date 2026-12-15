@@ -3,6 +3,7 @@ import type { MoveData } from "../../../data/pokeapi.js";
 import { fetchMovesData } from "../../../data/pokeapi.js";
 import { globalStore } from "../../../state/store.js";
 import { hangulIncludes } from "../../../utils/hangul.js";
+import { getPokemonWikiUrl } from "../../../utils/pokemon-wiki.js";
 
 export async function renderMoveList(container: HTMLElement): Promise<() => void> {
     container.innerHTML = `<div style="padding:40px; text-align:center;">기술 데이터를 불러오는 중입니다...</div>`;
@@ -92,11 +93,16 @@ export async function renderMoveList(container: HTMLElement): Promise<() => void
         const accMin = container.querySelector("#filter-acc-min") as HTMLInputElement;
         const accMax = container.querySelector("#filter-acc-max") as HTMLInputElement;
 
-        const createItemHTML = (m: MoveData) => `
+        const createItemHTML = (m: MoveData) => {
+            const wikiUrl = getPokemonWikiUrl("move", m.nameKo, m.nameEn);
+            return `
             <div class="move-item" style="background: var(--card-bg, #fff); border-radius: 8px; padding: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); border-left: 5px solid ${TYPE_COLORS[m.type] || "#ccc"};">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; gap: 8px;">
                     <span style="font-weight: bold; font-size: 1.1rem;">${m.nameKo}</span>
-                    <span style="font-size: 0.8rem; color: #888;">${m.nameEn.toUpperCase()}</span>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span style="font-size: 0.8rem; color: #888;">${m.nameEn.toUpperCase()}</span>
+                        ${wikiUrl ? `<a href="${wikiUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block; padding:4px 10px; background:#00a495; color:#fff; text-decoration:none; border-radius:6px; font-size:0.75rem; font-weight:bold;">포켓몬 위키</a>` : ""}
+                    </div>
                 </div>
                 <div style="display: flex; gap: 8px; margin-bottom: 8px; align-items: center; flex-wrap: wrap;">
                     <span style="background: ${TYPE_COLORS[m.type]}; color: #fff; padding: 2px 6px; border-radius: 4px; font-size: 0.75rem;">${TYPE_NAMES_KO[m.type] || m.type}</span>
@@ -139,6 +145,7 @@ export async function renderMoveList(container: HTMLElement): Promise<() => void
                 }
             </div>
         `;
+        };
 
         const updateList = () => {
             const currentGen = globalStore.getState().generation;

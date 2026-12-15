@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test"; // vitest -> bun:test
+import { normalizeGeneration } from "../../src/data/constants.js";
 import {
     calculateBaseDamage,
     calculateDamageRolls,
+    calculateStabMultiplier,
     calculateStat,
     calculateTypeMultiplier,
 } from "../../src/utils/pokemon-math.js";
@@ -67,6 +69,27 @@ describe("pokemon-math utility", () => {
                 ground: { electric: 2.0, flying: 0 },
             };
             expect(calculateTypeMultiplier("ground", ["flying"], matchupsWithImmunity)).toBe(0);
+        });
+    });
+
+    describe("calculateStabMultiplier", () => {
+        it("should return 1.5 when moveType matches one of attackerTypes", () => {
+            expect(calculateStabMultiplier("fire", ["fire", "flying"])).toBe(1.5);
+            expect(calculateStabMultiplier("flying", ["fire", "flying"])).toBe(1.5);
+        });
+
+        it("should return 1.0 when moveType does not match attackerTypes", () => {
+            expect(calculateStabMultiplier("ice", ["fire", "flying"])).toBe(1.0);
+            expect(calculateStabMultiplier("normal", [])).toBe(1.0);
+        });
+    });
+
+    describe("normalizeGeneration", () => {
+        it('should convert "champions" to 9 and keep numeric generations unchanged', () => {
+            expect(normalizeGeneration("champions")).toBe(9);
+            expect(normalizeGeneration(1)).toBe(1);
+            expect(normalizeGeneration(5)).toBe(5);
+            expect(normalizeGeneration(9)).toBe(9);
         });
     });
 });

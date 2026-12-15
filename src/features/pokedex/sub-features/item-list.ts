@@ -1,6 +1,7 @@
 import type { ItemData } from "../../../data/pokeapi.js";
 import { fetchItemsData } from "../../../data/pokeapi.js";
 import { hangulIncludes } from "../../../utils/hangul.js";
+import { getPokemonWikiUrl } from "../../../utils/pokemon-wiki.js";
 
 export async function renderItemList(container: HTMLElement): Promise<() => void> {
     container.innerHTML = `<div style="padding:40px; text-align:center;">아이템 데이터를 불러오는 중입니다...</div>`;
@@ -26,13 +27,18 @@ export async function renderItemList(container: HTMLElement): Promise<() => void
         const searchInput = container.querySelector("#item-search") as HTMLInputElement;
         const btnLoadMore = container.querySelector("#btn-load-more") as HTMLButtonElement;
 
-        const createItemHTML = (i: ItemData) => `
+        const createItemHTML = (i: ItemData) => {
+            const wikiUrl = getPokemonWikiUrl("item", i.nameKo, i.nameEn);
+            return `
             <div class="item-card" style="background: var(--card-bg, #fff); border-radius: 8px; padding: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); display: flex; gap: 12px; align-items: flex-start;">
                 <img src="/sprites/items/${i.nameEn}.webp" alt="${i.nameKo}" style="width: 32px; height: 32px; image-rendering: pixelated; background: rgba(0,0,0,0.03); border-radius: 4px;" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMiIgaGVpZ2h0PSIzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiBmaWxsPSIjZWVlIi8+PC9zdmc+'" />
                 <div style="flex: 1;">
-                    <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 4px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; gap: 6px;">
                         <span style="font-weight: bold; font-size: 1rem; color: var(--primary-color);">${i.nameKo}</span>
-                        <span style="font-size: 0.7rem; color: #aaa;">ID: ${i.id}</span>
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <span style="font-size: 0.7rem; color: #aaa;">ID: ${i.id}</span>
+                            ${wikiUrl ? `<a href="${wikiUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block; padding:3px 8px; background:#00a495; color:#fff; text-decoration:none; border-radius:6px; font-size:0.7rem; font-weight:bold;">포켓몬 위키</a>` : ""}
+                        </div>
                     </div>
                     <div style="font-size: 0.85rem; color: #333; line-height: 1.4; background: rgba(var(--primary-rgb), 0.05); padding: 8px; border-radius: 6px;">
                         ${i.flavorText || i.effect || "설명이 없습니다."}
@@ -50,6 +56,7 @@ export async function renderItemList(container: HTMLElement): Promise<() => void
                 </div>
             </div>
         `;
+        };
 
         const updateList = () => {
             filteredData = fullData.filter((i) => !searchTerm || hangulIncludes(i.searchKey, searchTerm));

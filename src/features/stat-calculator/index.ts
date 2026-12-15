@@ -1,6 +1,6 @@
 import { createAutocomplete } from "../../components/SearchAutocomplete.js";
 import { renderStatInputCard } from "../../components/StatInputCard.js"; // 모듈화된 카드 UI
-import { NATURES, TYPE_COLORS, TYPE_NAMES_KO } from "../../data/constants.js";
+import { NATURES, normalizeGeneration, TYPE_COLORS, TYPE_NAMES_KO } from "../../data/constants.js";
 import type { MoveData, PokemonData } from "../../data/pokeapi.js";
 import { fetchMovesData, fetchPokedexData } from "../../data/pokeapi.js";
 import { globalStore } from "../../state/store.js";
@@ -71,7 +71,7 @@ export async function renderStatCalculator(container: HTMLElement): Promise<() =
 
         const getSortedMoves = () => {
             const gen = globalStore.getState().generation;
-            const targetGen = gen === "champions" ? 9 : (gen as number);
+            const targetGen = normalizeGeneration(gen);
             return getSortedMovesForPoke(movesData, selectedPoke, targetGen, (m) => m.category !== "status");
         };
 
@@ -248,7 +248,7 @@ export async function renderStatCalculator(container: HTMLElement): Promise<() =
                     natureMinus = "none";
 
                     const gen = globalStore.getState().generation;
-                    const targetGen = gen === "champions" ? 9 : (gen as number);
+                    const targetGen = normalizeGeneration(gen);
                     baseStats = { ...(getStatsForGen(p, targetGen) as any) };
                     if (moveAutocomplete) {
                         moveAutocomplete.setData(getSortedMoves());
@@ -263,7 +263,7 @@ export async function renderStatCalculator(container: HTMLElement): Promise<() =
             });
 
             const gen = globalStore.getState().generation;
-            const targetGen = gen === "champions" ? 9 : (gen as number);
+            const targetGen = normalizeGeneration(gen);
             moveAutocomplete = createAutocomplete({
                 container: container.querySelector("#move-autocomplete-container")!,
                 label: "기술 검색",
@@ -294,7 +294,7 @@ export async function renderStatCalculator(container: HTMLElement): Promise<() =
                         natureMinus = nature?.minus || "none";
 
                         const gen = globalStore.getState().generation;
-                        const targetGen = gen === "champions" ? 9 : (gen as number);
+                        const targetGen = normalizeGeneration(gen);
                         baseStats = { ...(getStatsForGen(poke, targetGen) as any) };
 
                         if (moveAutocomplete) {
@@ -404,7 +404,7 @@ export async function renderStatCalculator(container: HTMLElement): Promise<() =
         const unsubscribe = globalStore.subscribe(() => {
             if (moveAutocomplete) {
                 const gen = globalStore.getState().generation;
-                const targetGen = gen === "champions" ? 9 : (gen as number);
+                const targetGen = normalizeGeneration(gen);
                 moveAutocomplete.setData(getSortedMoves());
                 moveAutocomplete.setOptions({
                     getItemStyle: (m: MoveData) => getMoveItemStyle(m, selectedPoke, targetGen),
