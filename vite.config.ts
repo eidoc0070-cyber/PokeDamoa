@@ -5,7 +5,13 @@ import type { Plugin } from "vite";
 import { defineConfig } from "vite";
 
 const SHELL_EXCLUDE_PREFIXES = ["data/", "sprites/"];
-const SHELL_EXCLUDE_FILES = new Set(["sw.js", "version.json", "og-image.jpg", "_redirects"]);
+const SHELL_EXCLUDE_FILES = new Set([
+    "sw.js",
+    "version.json",
+    "og-image.jpg",
+    "_redirects",
+    "index.html",
+]);
 
 function collectShellFiles(dir: string, baseDir = dir): string[] {
     const results: string[] = [];
